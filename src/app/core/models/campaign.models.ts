@@ -1,6 +1,10 @@
+import { Timestamp } from 'firebase/firestore';
+
 export type CampaignStep = 'form' | 'queue' | 'coupon';
 
 export type SystemUsage = 'none' | 'other' | 'databite';
+
+export type RestoredNotice = 'duplicate_queue' | 'duplicate_coupon' | null;
 
 export interface LeadFormPayload {
   name: string;
@@ -16,8 +20,8 @@ export interface LeadData {
   currentSystem: SystemUsage;
   couponCode: string;
   queueEndsAt: number;
-  createdAt: unknown;
-  redeemedAt: unknown | null;
+  createdAt: Timestamp | unknown;
+  redeemedAt: Timestamp | unknown | null;
 }
 
 export interface LocalQueueState {

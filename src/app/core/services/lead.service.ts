@@ -1,10 +1,11 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { Timestamp, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import {
   CampaignStep,
   LeadData,
   LeadFormPayload,
   LocalQueueState,
+  RestoredNotice,
 } from '../models/campaign.models';
 import { buildCouponCode } from '../utils/coupon.util';
 import { cleanPhone } from '../utils/phone.util';
@@ -26,11 +27,13 @@ export class LeadService {
   private timeLeftMs = signal(0);
   private loading = signal(false);
   private error = signal<string | null>(null);
+  private notice = signal<RestoredNotice>(null);
   private offline = signal(typeof navigator !== 'undefined' ? !navigator.onLine : false);
 
   readonly queueState = this.state.asReadonly();
   readonly isLoading = this.loading.asReadonly();
   readonly errorMessage = this.error.asReadonly();
+  readonly restoredNotice = this.notice.asReadonly();
   readonly isOffline = this.offline.asReadonly();
 
   readonly currentStep = computed<CampaignStep>(() => {
@@ -46,6 +49,8 @@ export class LeadService {
   });
 
   private timerRef: ReturnType<typeof setInterval> | null = null;
+  // Trava em memória para evitar dois updateDoc simultâneos no mesmo tick
+  private isSyncingRedeem = false;
 
   constructor() {
     this.restoreFromStorage();
@@ -57,6 +62,7 @@ export class LeadService {
   async submitLead(form: LeadFormPayload): Promise<void> {
     const phoneId = cleanPhone(form.whatsapp);
     this.error.set(null);
+    this.notice.set(null);
 
     if (this.offline()) {
       this.error.set('Sem conexão com a internet. Verifique sua rede e tente novamente.');
@@ -64,29 +70,14 @@ export class LeadService {
     }
 
     this.loading.set(true);
+    const docRef = doc(this.firebase.db, 'leads', phoneId);
 
     try {
-      // Usa o próprio tel como ID do doc para checar duplicidade com uma unica leitura
-      const docRef = doc(this.firebase.db, 'leads', phoneId);
+      // Usa o tel sanitizado como ID do documento para checar duplicidade com 1 leitura
       const snap = await getDoc(docRef);
 
       if (snap.exists()) {
-        const existing = snap.data() as LeadData;
-        const restored: LocalQueueState = {
-          phoneId,
-          name: existing.name,
-          restaurantName: existing.restaurantName,
-          couponCode: existing.couponCode,
-          queueEndsAt: existing.queueEndsAt,
-          synced: Boolean(existing.redeemedAt),
-        };
-
-        this.setSession(restored);
-        this.analytics.trackEvent('form_submit_duplicate', phoneId);
-
-        if (Date.now() >= restored.queueEndsAt && !restored.synced) {
-          this.markAsRedeemed(restored);
-        }
+        this.handleExistingLead(phoneId, snap.data() as LeadData);
         return;
       }
 
@@ -117,15 +108,61 @@ export class LeadService {
 
       this.setSession(session);
       this.analytics.trackEvent('form_submit_success', phoneId);
-    } catch {
+    } catch (err) {
+      // Se duas abas enviarem o mesmo numero de WhatsApp no mesmo segundo, o segundo setDoc recebe
+      // permission-denied das Rules (!exists). Recuperamos o cadastro em vez de mostrar erro.
+      if (this.getErrorCode(err) === 'permission-denied') {
+        try {
+          const fallbackSnap = await getDoc(docRef);
+          if (fallbackSnap.exists()) {
+            this.handleExistingLead(phoneId, fallbackSnap.data() as LeadData);
+            return;
+          }
+        } catch {
+          console.log('erro ao recuperar cadastro');
+        }
+      }
+
       this.error.set('Não foi possível salvar seu cadastro agora. Tente novamente.');
     } finally {
       this.loading.set(false);
     }
   }
 
-  // Recupera a fila do localStorage para o usuário não perder o lugar ao dar F5
-  // e para evitar leituras repetidas no Firestore
+  private handleExistingLead(phoneId: string, existing: LeadData): void {
+    // Prioriza o createdAt do servidor para calcular o fim da fila ao recuperar em outro dispositivo,
+    // evitando distorção se o relógio do celular e do notebook estiverem diferentes
+    const serverQueueEndsAt = this.resolveQueueEndsAt(existing);
+
+    const restored: LocalQueueState = {
+      phoneId,
+      name: existing.name,
+      restaurantName: existing.restaurantName,
+      couponCode: existing.couponCode,
+      queueEndsAt: serverQueueEndsAt,
+      synced: Boolean(existing.redeemedAt),
+    };
+
+    const alreadyDone = Date.now() >= restored.queueEndsAt;
+    this.notice.set(alreadyDone ? 'duplicate_coupon' : 'duplicate_queue');
+
+    this.setSession(restored);
+    this.analytics.trackEvent('form_submit_duplicate', phoneId);
+
+    if (alreadyDone && !restored.synced) {
+      this.markAsRedeemed(restored);
+    }
+  }
+
+  private resolveQueueEndsAt(lead: LeadData): number {
+    const createdAt = lead.createdAt as Timestamp | undefined;
+    if (createdAt && typeof createdAt.toMillis === 'function') {
+      return createdAt.toMillis() + TWO_MINUTES_MS;
+    }
+    return lead.queueEndsAt;
+  }
+
+  // Hidrata o estado do localStorage para sobreviver a F5 sem gastar leituras no Firestore
   private restoreFromStorage(): void {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -142,7 +179,7 @@ export class LeadService {
         this.markAsRedeemed(saved);
       }
     } catch {
-      localStorage.removeItem(STORAGE_KEY);
+      this.safeRemoveStorage();
     }
   }
 
@@ -151,11 +188,7 @@ export class LeadService {
     this.tick();
 
     if (saveLocal) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
-      } catch {
-        // segue normalmente se o navegador bloquear storage
-      }
+      this.safeSaveStorage(session);
     }
 
     if (Date.now() < session.queueEndsAt) {
@@ -165,8 +198,8 @@ export class LeadService {
     }
   }
 
-  // O fim da fila é calculado comparando Date.now() com o horário alvo salvo no cadastro,
-  // e não decrementando segundos, para não atrasar quando a aba fica em segundo plano no celular
+  // O tempo restante é calculado pela diferença contra o horário alvo (Date.now()),
+  // e não decrementando um contador, para não atrasar quando a aba fica em segundo plano
   private tick(): void {
     const current = this.state();
     if (!current) {
@@ -197,10 +230,13 @@ export class LeadService {
     }
   }
 
-  // Atualiza redeemedAt no banco quando o tempo acaba. Se a internet cair durante a fila,
-  // o cupom abre na tela mesmo assim e sincroniza assim que a conexão voltar
+  // Marca o cupom como liberado no Firestore uma única vez.
+  // Se duas abas zerarem no mesmo instante, a segunda recebe permission-denied (porque redeemedAt
+  // já foi preenchido) e apenas sincroniza o estado local sem duplicar evento de analytics.
   private async markAsRedeemed(session: LocalQueueState): Promise<void> {
-    if (session.synced || this.offline()) return;
+    if (session.synced || this.offline() || this.isSyncingRedeem) return;
+
+    this.isSyncingRedeem = true;
 
     try {
       const docRef = doc(this.firebase.db, 'leads', session.phoneId);
@@ -208,11 +244,19 @@ export class LeadService {
 
       const updated: LocalQueueState = { ...session, synced: true };
       this.state.set(updated);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+      this.safeSaveStorage(updated);
 
       this.analytics.trackEvent('coupon_unlocked', session.phoneId);
-    } catch {
-      // se falhar por oscilação de rede, tenta de novo no evento 'online' ou no próximo reload
+    } catch (err) {
+      if (this.getErrorCode(err) === 'permission-denied') {
+        // Outra aba já sincronizou o redeemedAt no servidor
+        const syncedState: LocalQueueState = { ...session, synced: true };
+        this.state.set(syncedState);
+        this.safeSaveStorage(syncedState);
+      }
+      // Se for erro de rede, tenta de novo quando o evento 'online' disparar
+    } finally {
+      this.isSyncingRedeem = false;
     }
   }
 
@@ -224,8 +268,15 @@ export class LeadService {
         try {
           this.setSession(JSON.parse(e.newValue), false);
         } catch {
-          // ignora
+          console.log('payload invalido');
         }
+      }
+    };
+
+    // Atualiza o cronômetro imediatamente quando o usuário volta para a aba no celular
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        this.tick();
       }
     };
 
@@ -240,13 +291,38 @@ export class LeadService {
     const handleOffline = () => this.offline.set(true);
 
     window.addEventListener('storage', handleStorage);
+    document.addEventListener('visibilitychange', handleVisibility);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
     this.destroyRef.onDestroy(() => {
       window.removeEventListener('storage', handleStorage);
+      document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     });
+  }
+
+  private safeSaveStorage(session: LocalQueueState): void {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+    } catch {
+      console.log('modo privado ou bloqueado');
+    }
+  }
+
+  private safeRemoveStorage(): void {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      console.log('remove item erro');
+    }
+  }
+
+  private getErrorCode(err: unknown): string | null {
+    if (err && typeof err === 'object' && 'code' in err) {
+      return String((err as { code: unknown }).code);
+    }
+    return null;
   }
 }
