@@ -4,6 +4,16 @@ import { FunnelEventPayload, FunnelEventType } from '../models/campaign.models';
 import { FirebaseService } from './firebase.service';
 
 const SESSION_KEY = 'db_bf_sid';
+const SENT_EVENTS_KEY = 'db_bf_sent_events';
+
+// Eventos de topo de funil e cliques repetíveis só podem gravar uma vez por sessão
+// para não estourar a cota gratuita do plano do firebase quando o usuário da reload na pagina ou clica várias vezes
+const ONCE_PER_SESSION = new Set<FunnelEventType>([
+  'page_view',
+  'cta_hero_click',
+  'queue_resumed',
+  'cta_register_restaurant_click',
+]);
 
 @Injectable({
   providedIn: 'root',
@@ -11,17 +21,27 @@ const SESSION_KEY = 'db_bf_sid';
 export class AnalyticsService {
   private firebase = inject(FirebaseService);
   private sessionId = this.loadSessionId();
+  private sentEvents = this.loadSentEvents();
 
-  // Grava apenas passos do funil para não estourar o max de escritas do plano free do firebase.
-  // Se der erro ou estiver sem conexao, falha de forma que não trava a tela do usuário.
   trackEvent(event: FunnelEventType, leadId: string | null = null): void {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    if (ONCE_PER_SESSION.has(event) && this.sentEvents.has(event)) {
+      return;
+    }
+
+    if (ONCE_PER_SESSION.has(event)) {
+      this.markEventAsSent(event);
+    }
+
+    const device: 'mobile' | 'desktop' =
+      typeof window !== 'undefined' && window.innerWidth < 768 ? 'mobile' : 'desktop';
 
     const data: FunnelEventPayload = {
       sessionId: this.sessionId,
       leadId,
       event,
-      device: window.innerWidth < 768 ? 'mobile' : 'desktop',
+      device,
       timestamp: serverTimestamp(),
     };
 
@@ -35,14 +55,33 @@ export class AnalyticsService {
       const saved = sessionStorage.getItem(SESSION_KEY);
       if (saved) return saved;
 
-      const id = crypto.randomUUID
-        ? crypto.randomUUID()
-        : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+      const id =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 
       sessionStorage.setItem(SESSION_KEY, id);
       return id;
     } catch {
       return `sid-${Date.now()}`;
+    }
+  }
+
+  private loadSentEvents(): Set<FunnelEventType> {
+    try {
+      const raw = sessionStorage.getItem(SENT_EVENTS_KEY);
+      return raw ? new Set(JSON.parse(raw) as FunnelEventType[]) : new Set();
+    } catch {
+      return new Set();
+    }
+  }
+
+  private markEventAsSent(event: FunnelEventType): void {
+    this.sentEvents.add(event);
+    try {
+      sessionStorage.setItem(SENT_EVENTS_KEY, JSON.stringify([...this.sentEvents]));
+    } catch (err) {
+      console.error('erro ao salvar dados de eventos no session storage', err);
     }
   }
 }
