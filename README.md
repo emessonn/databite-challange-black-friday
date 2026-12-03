@@ -4,8 +4,8 @@ Landing page criada em Angular + Tailwind CSS + Firebase (Firestore e Hosting) p
 
 O visitante passa por 4 etapas: hero da campanha, cadastro rápido, fila virtual de 2 minutos e liberação do cupom promocional com o CTA "Cadastre seu restaurante".
 
-- **Aplicação publicada:** `https://SEU-PROJETO.web.app`
-- **Repositório:** `https://github.com/SEU-USUARIO/SEU-REPOSITORIO`
+- **Aplicação publicada:** `https://databite-black-friday.web.app`
+- **Repositório:** `https://github.com/emessonn/databite-challange-black-friday`
 
 ---
 
@@ -46,15 +46,19 @@ ng build
 
 ## Como apontar para outro projeto Firebase e fazer deploy
 
-As credenciais do Firebase ficam isoladas em `src/environments/environment.ts` (produção) e `src/environments/environment.development.ts` (desenvolvimento).
+A aplicação usa estratégias diferentes para desenvolvimento e produção para evitar chaves reais no Git e permitir o mesmo build em qualquer ambiente:
 
-1. Crie um projeto no [Firebase Console](https://console.firebase.google.com/) no plano gratuito (Spark).
-2. Ative o **Cloud Firestore** em modo de produção (recomendo a região `southamerica-east1` para menor latência no Brasil).
-3. Em **Visão geral do projeto**, registre um app Web (`</>`) e copie o objeto `firebaseConfig`.
-4. Substitua os valores dentro de `src/environments/environment.ts` e `src/environments/environment.development.ts`:
+- **Produção (Firebase Hosting):** `src/environments/environment.ts` mantém apenas placeholders (`'test'`). Antes de montar a aplicação, o `FirebaseService.init()` (via `provideAppInitializer`) busca a configuração automaticamente na rota reservada `/__/firebase/init.json` do próprio projeto onde o site está hospedado.
+- **Desenvolvimento local (`ng serve`):** usa `src/environments/environment.development.ts` (`production: false`) diretamente, sem chamada HTTP extra.
+- **SSR / Prerender (`ng build`):** quando `!isPlatformBrowser`, não chama `fetch` e usa `environment.firebase` para não quebrar o build em Node.
+
+### Para rodar localmente apontando pro seu Firebase
+
+1. Crie um projeto no [Firebase Console](https://console.firebase.google.com/) no plano gratuito (Spark) e ative o **Cloud Firestore** em modo de produção (recomendo a região `southamerica-east1` para menor latência no Brasil).
+2. Em **Visão geral do projeto**, registre um app Web (`</>`) e preencha `src/environments/environment.development.ts` com o seu `firebaseConfig`:
    ```ts
    export const environment = {
-     production: true,
+     production: false,
      firebase: {
        apiKey: 'SUA_API_KEY',
        authDomain: 'seu-projeto.firebaseapp.com',
@@ -65,19 +69,25 @@ As credenciais do Firebase ficam isoladas em `src/environments/environment.ts` (
      },
    };
    ```
-5. Faça login na CLI do Firebase e aponte para o seu projeto:
+3. Rode `ng serve`.
+
+### Para fazer deploy no seu Firebase Hosting (zero alteração de código)
+
+1. Autentique e vincule seu projeto:
    ```bash
    firebase login
    firebase use --add
    ```
    _(Selecione o projeto criado e dê um alias, ou edite diretamente o `.firebaserc` na raiz.)_
-6. Faça o build e suba o Hosting + as Security Rules:
+2. Gere o build e publique (Hosting + Security Rules):
    ```bash
    ng build
    firebase deploy
    ```
 
 O arquivo `firebase.json` já está configurado com o diretório de saída do Angular (`dist/<nome-do-projeto>/browser`) e rewrite de SPA para `/index.html`, além de apontar para o `firestore.rules` versionado aqui na raiz.
+
+_(Se precisar hospedar fora do Firebase Hosting, basta substituir os placeholders em `src/environments/environment.ts` pelas chaves reais — o serviço detecta automaticamente e ignora o `/__/firebase/init.json`.)_
 
 ---
 
@@ -160,7 +170,7 @@ Mesmo sem login de usuário, o banco não ficou aberto:
 ### Organização do código
 
 - **Angular standalone + Signals + OnPush:** estado da jornada centralizado no `LeadService`, com `currentStep`, `remainingSeconds` e `progressPercent` calculados via `computed()` para evitar estados quebrados (tipo o timer bater `00:00` e a tela continuar na fila).
-- **Separação de camadas:** `FirebaseService` só inicializa o SDK modular; `LeadService` cuida das regras da fila e persistência; `AnalyticsService` faz o envio _fire-and-forget_ de eventos; os 4 componentes da pasta `features/black-friday/components` são apresentacionais e recebem/emitem dados via `input()` e `output()`.
+- **Separação de camadas:** `FirebaseService` inicializa o SDK modular (via `provideAppInitializer` antes das rotas montarem); `LeadService` cuida das regras da fila e persistência; `AnalyticsService` faz o envio _fire-and-forget_ de eventos; os 4 componentes da pasta `features/black-friday/components` são apresentacionais e recebem/emitem dados via `input()` e `output()`.
 - **Roteamento:** a página principal é carregada com `loadComponent` em `app.routes.ts` e fallback `**` para evitar tela 404 em URLs quebradas no Hosting.
 
 ### Casos de borda tratados
