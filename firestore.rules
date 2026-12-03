@@ -1,0 +1,46 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Coleção de leads: ID do documento é o telefone sanitizado (10 ou 11 dígitos)
+    match /leads/{phoneId} {
+      // Permite consultar apenas um lead específico pelo ID (para deduplicação/retomada),
+      // mas bloqueia listagem da base inteira (proteção contra scraping/LGPD).
+      allow get: if phoneId.matches('^[0-9]{10,11}$');
+      allow list: if false;
+
+      // Permite criação apenas se o documento ainda não existir e os campos forem válidos
+      allow create: if !exists(/databases/$(database)/documents/leads/$(phoneId))
+        && request.resource.data.keys().hasAll(['name', 'phone', 'restaurantName', 'couponCode', 'queueEndsAt', 'createdAt'])
+        && request.resource.data.phone == phoneId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 3
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.restaurantName is string
+        && request.resource.data.restaurantName.size() >= 2
+        && request.resource.data.restaurantName.size() <= 120
+        && request.resource.data.couponCode is string
+        && request.resource.data.queueEndsAt is int;
+
+      // Permite apenas registrar o horário de liberação do cupom uma única vez
+      allow update: if resource.data.redeemedAt == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['redeemedAt']);
+
+      allow delete: if false;
+    }
+
+    // Coleção de telemetria: apenas inserção de eventos válidos (append-only)
+    match /funnel_events/{eventId} {
+      allow create: if request.resource.data.event in [
+        'page_view',
+        'cta_hero_click',
+        'form_submit_success',
+        'form_submit_duplicate',
+        'queue_resumed',
+        'coupon_unlocked',
+        'cta_register_restaurant_click'
+      ];
+      allow read, update, delete: if false;
+    }
+  }
+}
