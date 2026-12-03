@@ -1,0 +1,49 @@
+<div class="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col">
+  <app-hero-section
+    [currentStep]="leadService.currentStep()"
+    [remainingSeconds]="leadService.remainingSeconds()"
+    (ctaClick)="scrollToAction()"
+  />
+
+  <main #actionArea class="flex-1 max-w-xl w-full mx-auto px-4 py-10 sm:py-14">
+    @switch (leadService.currentStep()) {
+      @case ('form') {
+        <app-quick-register-form
+          [isLoading]="leadService.isLoading()"
+          [isOffline]="leadService.isOffline()"
+          [errorMessage]="leadService.errorMessage()"
+          (submitted)="handleFormSubmit($event)"
+        />
+      }
+
+      @case ('queue') {
+        @if (leadService.queueState(); as session) {
+          <app-virtual-queue
+            [leadName]="session.name"
+            [restaurantName]="session.restaurantName"
+            [remainingSeconds]="leadService.remainingSeconds()"
+            [progressPercent]="leadService.progressPercent()"
+            [isOffline]="leadService.isOffline()"
+            [isDuplicateNotice]="leadService.restoredNotice() === 'duplicate_queue'"
+          />
+        }
+      }
+
+      @case ('coupon') {
+        @if (leadService.queueState(); as session) {
+          <app-coupon-revealed
+            [name]="session.name"
+            [restaurantName]="session.restaurantName"
+            [couponCode]="session.couponCode"
+            [isDuplicateNotice]="leadService.restoredNotice() === 'duplicate_coupon'"
+            (registerRestaurant)="handleRegisterCta()"
+          />
+        }
+      }
+    }
+  </main>
+
+  <footer class="border-t border-zinc-900 py-6 text-center text-xs text-zinc-500">
+    DataBite · Campanha Black Friday para Restaurantes
+  </footer>
+</div>

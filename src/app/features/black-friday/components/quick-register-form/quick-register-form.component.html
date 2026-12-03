@@ -1,0 +1,137 @@
+<section
+  aria-labelledby="form-title"
+  class="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 sm:p-8 shadow-xl"
+>
+  <div class="mb-6">
+    <span class="text-xs font-semibold uppercase tracking-wider text-amber-400">
+      Passo 1 de 2
+    </span>
+    <h2 id="form-title" class="text-xl sm:text-2xl font-bold text-white mt-1">
+      Identifique seu restaurante
+    </h2>
+    <p class="text-sm text-zinc-400 mt-1">
+      Preencha os dados rápidos abaixo para entrar na fila e liberar seu código.
+    </p>
+  </div>
+
+  @if (isOffline()) {
+    <div
+      role="alert"
+      class="mb-5 p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm"
+    >
+      Você está sem internet no momento. Reconecte para garantir seu lugar na fila.
+    </div>
+  }
+
+  @if (errorMessage()) {
+    <div
+      role="alert"
+      class="mb-5 p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-sm"
+    >
+      {{ errorMessage() }}
+    </div>
+  }
+
+  <!-- Inputs com text-base (16px) para evitar zoom automático do Safari no iOS -->
+  <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate class="space-y-4">
+    <div>
+      <label for="lead-name" class="block text-sm font-medium text-zinc-200 mb-1.5">
+        Seu nome
+      </label>
+      <input
+        id="lead-name"
+        type="text"
+        formControlName="name"
+        autocomplete="name"
+        placeholder="Ex: Carlos Andrade"
+        [attr.aria-invalid]="showError('name')"
+        [attr.aria-describedby]="showError('name') ? 'err-name' : null"
+        class="w-full min-h-[48px] px-4 rounded-xl bg-zinc-950 border border-zinc-700 text-white text-base placeholder:text-zinc-500 focus:outline-none focus:border-amber-400 transition"
+      />
+      @if (showError('name')) {
+        <p id="err-name" class="mt-1.5 text-xs text-red-400">Informe seu nome (mínimo 3 letras).</p>
+      }
+    </div>
+
+    <div>
+      <label for="lead-whatsapp" class="block text-sm font-medium text-zinc-200 mb-1.5">
+        WhatsApp para contato
+      </label>
+      <input
+        id="lead-whatsapp"
+        type="tel"
+        inputmode="numeric"
+        formControlName="whatsapp"
+        (input)="onPhoneInput($event)"
+        autocomplete="tel"
+        placeholder="(11) 99999-9999"
+        [attr.aria-invalid]="showError('whatsapp')"
+        [attr.aria-describedby]="showError('whatsapp') ? 'err-whatsapp' : null"
+        class="w-full min-h-[48px] px-4 rounded-xl bg-zinc-950 border border-zinc-700 text-white text-base placeholder:text-zinc-500 focus:outline-none focus:border-amber-400 transition"
+      />
+      @if (showError('whatsapp')) {
+        <p id="err-whatsapp" class="mt-1.5 text-xs text-red-400">
+          Digite um WhatsApp válido com DDD.
+        </p>
+      }
+    </div>
+
+    <div>
+      <label for="lead-restaurant" class="block text-sm font-medium text-zinc-200 mb-1.5">
+        Nome do restaurante
+      </label>
+      <input
+        id="lead-restaurant"
+        type="text"
+        formControlName="restaurantName"
+        autocomplete="organization"
+        placeholder="Ex: Pizzaria Forno Nobre"
+        [attr.aria-invalid]="showError('restaurantName')"
+        [attr.aria-describedby]="showError('restaurantName') ? 'err-restaurant' : null"
+        class="w-full min-h-[48px] px-4 rounded-xl bg-zinc-950 border border-zinc-700 text-white text-base placeholder:text-zinc-500 focus:outline-none focus:border-amber-400 transition"
+      />
+      @if (showError('restaurantName')) {
+        <p id="err-restaurant" class="mt-1.5 text-xs text-red-400">
+          Informe o nome do estabelecimento.
+        </p>
+      }
+    </div>
+
+    <!-- Botões em vez de <select> nativo facilitam o toque no celular e aumentam conversão -->
+    <div>
+      <span id="system-group-label" class="block text-sm font-medium text-zinc-200 mb-2">
+        Como gerencia seus pedidos hoje?
+      </span>
+      <div
+        role="radiogroup"
+        aria-labelledby="system-group-label"
+        class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+      >
+        @for (opt of systemOptions; track opt.value) {
+          <button
+            type="button"
+            role="radio"
+            [attr.aria-checked]="form.controls.currentSystem.value === opt.value"
+            (click)="selectSystem(opt.value)"
+            [class]="
+              form.controls.currentSystem.value === opt.value
+                ? 'min-h-[44px] px-3 py-2 rounded-xl border border-amber-400 bg-amber-500/15 text-amber-300 text-xs sm:text-sm font-semibold text-center transition cursor-pointer'
+                : 'min-h-[44px] px-3 py-2 rounded-xl border border-zinc-700 bg-zinc-950 text-zinc-300 hover:border-zinc-500 text-xs sm:text-sm text-center transition cursor-pointer'
+            "
+          >
+            {{ opt.label }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <button
+      type="submit"
+      [disabled]="isLoading() || isOffline()"
+      [attr.aria-busy]="isLoading()"
+      class="w-full min-h-[52px] mt-2 px-6 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 disabled:cursor-not-allowed text-zinc-950 font-bold text-base transition cursor-pointer"
+    >
+      {{ isLoading() ? 'Entrando na fila...' : 'Entrar na fila e liberar cupom' }}
+    </button>
+  </form>
+</section>

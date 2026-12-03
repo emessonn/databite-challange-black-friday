@@ -1,0 +1,70 @@
+<section
+  aria-labelledby="queue-title"
+  class="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 sm:p-8 text-center shadow-xl"
+>
+  @if (isDuplicateNotice()) {
+    <div
+      role="status"
+      class="mb-5 p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-200 text-xs sm:text-sm"
+    >
+      Encontramos seu cadastro anterior! Retomamos sua contagem de onde ela parou.
+    </div>
+  }
+
+  <div
+    class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 text-amber-400 text-xs font-semibold mb-4"
+  >
+    <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping" aria-hidden="true"></span>
+    FILA VIRTUAL ATIVA
+  </div>
+
+  <h2 id="queue-title" class="text-xl sm:text-2xl font-bold text-white">
+    Segura aí, {{ firstName() }}! Estamos preparando seu cupom
+  </h2>
+
+  <p class="text-sm text-zinc-400 mt-2 max-w-md mx-auto">
+    Sua vaga para o restaurante <strong class="text-zinc-200">{{ restaurantName() }}</strong>
+    já está reservada. Pode recarregar a página sem perder seu lugar.
+  </p>
+
+  <!-- tabular-nums mantém largura fixa em cada dígito para o relógio não tremer a cada segundo -->
+  <div class="my-8 py-6 px-4 rounded-2xl bg-zinc-950 border border-zinc-800">
+    <span class="block text-xs uppercase tracking-widest text-zinc-400 mb-1">
+      Tempo estimado para liberação
+    </span>
+    <div
+      aria-live="off"
+      class="text-5xl sm:text-6xl font-extrabold font-mono tabular-nums text-amber-400"
+    >
+      {{ formattedTime() }}
+    </div>
+  </div>
+
+  <div
+    role="progressbar"
+    aria-label="Progresso da fila virtual"
+    aria-valuemin="0"
+    aria-valuemax="100"
+    [attr.aria-valuenow]="progressPercent()"
+    class="w-full h-3 bg-zinc-950 rounded-full overflow-hidden border border-zinc-800"
+  >
+    <div
+      class="h-full bg-amber-500 transition-all duration-300 ease-out"
+      [style.width.%]="progressPercent()"
+    ></div>
+  </div>
+  <div class="flex justify-between text-xs text-zinc-400 mt-2">
+    <span>Início</span>
+    <span>{{ progressPercent() }}% concluído</span>
+    <span>Liberação</span>
+  </div>
+
+  @if (isOffline()) {
+    <div
+      role="status"
+      class="mt-6 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs sm:text-sm"
+    >
+      Conexão instável detectada, mas sua contagem continua normal por aqui.
+    </div>
+  }
+</section>

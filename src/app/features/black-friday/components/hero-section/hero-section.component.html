@@ -1,0 +1,45 @@
+<header
+  class="relative overflow-hidden bg-zinc-950 text-white border-b border-zinc-800"
+  [class]="isCompact() ? 'py-6 sm:py-8' : 'py-12 sm:py-16 md:py-20'"
+>
+  <div class="max-w-5xl mx-auto px-4">
+    <div
+      class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs sm:text-sm font-semibold mb-4"
+    >
+      <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse" aria-hidden="true"></span>
+      BLACK FRIDAY DATABITE · VAGAS LIMITADAS
+    </div>
+
+    <h1
+      class="font-extrabold tracking-tight leading-tight max-w-3xl"
+      [class]="isCompact() ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-5xl'"
+    >
+      Garanta condições exclusivas no
+      <span class="text-amber-400">PDV, Cardápio Digital e CRM</span>
+      do seu restaurante.
+    </h1>
+
+    @if (!isCompact()) {
+      <p class="mt-4 text-base sm:text-lg text-zinc-300 max-w-2xl leading-relaxed">
+        Cadastre seu restaurante em menos de 30 segundos, aguarde sua vez na fila virtual e libere
+        seu cupom promocional de Black Friday.
+      </p>
+    }
+
+    <div class="mt-6 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+      <button
+        type="button"
+        (click)="ctaClick.emit()"
+        class="w-full sm:w-auto min-h-[52px] px-7 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-zinc-950 font-bold text-base transition cursor-pointer shadow-lg shadow-amber-500/20"
+      >
+        {{ ctaLabel() }}
+      </button>
+
+      @if (!isCompact()) {
+        <span class="text-xs sm:text-sm text-zinc-400">
+          Sem compromisso · Liberação em 2 minutos na fila
+        </span>
+      }
+    </div>
+  </div>
+</header>

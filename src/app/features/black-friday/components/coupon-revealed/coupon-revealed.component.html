@@ -1,0 +1,65 @@
+<section
+  aria-labelledby="coupon-title"
+  aria-live="polite"
+  class="bg-zinc-900 border border-emerald-500/40 rounded-2xl p-6 sm:p-8 text-center shadow-xl"
+>
+  @if (isDuplicateNotice()) {
+    <div
+      role="status"
+      class="mb-5 p-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-200 text-xs sm:text-sm"
+    >
+      Encontramos seu cadastro anterior! Aqui está o seu cupom já liberado.
+    </div>
+  }
+
+  <div
+    class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-400 text-xs font-semibold mb-4"
+  >
+    CUPOM LIBERADO COM SUCESSO
+  </div>
+
+  <h2 id="coupon-title" class="text-2xl sm:text-3xl font-extrabold text-white">
+    Parabéns, {{ name() }}!
+  </h2>
+
+  <p class="text-sm sm:text-base text-zinc-300 mt-2 max-w-md mx-auto">
+    O desconto exclusivo de Black Friday para
+    <strong class="text-white">{{ restaurantName() }}</strong> está pronto para uso.
+  </p>
+
+  <div class="my-7 p-5 rounded-2xl bg-zinc-950 border-2 border-dashed border-amber-400/70">
+    <span class="block text-xs uppercase tracking-widest text-zinc-400 mb-2">
+      Seu código promocional
+    </span>
+
+    <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+      <code
+        class="text-2xl sm:text-3xl font-mono font-extrabold tracking-wider text-amber-400 select-all"
+      >
+        {{ couponCode() }}
+      </code>
+
+      <button
+        type="button"
+        (click)="copyCode()"
+        class="min-h-[42px] px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white text-xs sm:text-sm font-semibold transition cursor-pointer"
+      >
+        {{ copied() ? 'Código copiado!' : 'Copiar código' }}
+      </button>
+    </div>
+  </div>
+
+  <button
+    type="button"
+    (click)="onRegisterRestaurantClick()"
+    class="w-full min-h-[54px] px-6 py-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-zinc-950 font-extrabold text-base sm:text-lg transition cursor-pointer shadow-lg shadow-emerald-500/20"
+  >
+    Cadastre seu restaurante
+  </button>
+
+  @if (ctaClicked()) {
+    <p role="status" class="mt-4 text-xs sm:text-sm text-emerald-300">
+      Interesse registrado! Guarde seu código acima para ativar sua condição especial.
+    </p>
+  }
+</section>
